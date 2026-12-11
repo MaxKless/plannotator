@@ -677,6 +677,7 @@ const DOOR_ACTIONS: Record<string, { paths: boolean; localhost: boolean; exec: b
   routine: { paths: false, localhost: false, exec: true, places: ["attachments", "folder", "project_path"] }, // exec: run, only one that is on
   read_thread: { paths: false, localhost: false, exec: false, places: ["project_path"] },
   resolve_message: { paths: false, localhost: false, exec: false, places: [] },
+  patch_message: { paths: false, localhost: false, exec: false, places: [] },
   snooze_thread: { paths: false, localhost: false, exec: false, places: [] },
   rename_thread: { paths: false, localhost: false, exec: false, places: [] },
   thread_pulls: { paths: false, localhost: false, exec: false, places: ["project_path"] },

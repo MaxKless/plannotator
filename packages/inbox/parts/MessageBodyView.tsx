@@ -58,6 +58,8 @@ export type MessageBodyData = {
   openComment: string | null;
   revealedComment: string | null;
   side: boolean;
+  /** The in-place questions on this message still waiting for the agent's patch (an agent's message only). */
+  inPlaceAsks: readonly InboxMessageWire[];
   /** The file open beside the thread, for a message whose questions list things to look at (else null: no redraw). */
   openFile?: string | null;
   /** A thread from another linked machine: its name, so a routine's editor link reads as plain words. */
@@ -143,6 +145,7 @@ function wordsOf(d: MessageBodyData, message: InboxMessageWire) {
               }
             : undefined
         }
+        inPlaceAsks={d.inPlaceAsks}
         comments={
           d.comments
             ? {
@@ -155,6 +158,8 @@ function wordsOf(d: MessageBodyData, message: InboxMessageWire) {
                 openId: d.openComment,
                 revealed: d.revealedComment,
                 onSide: d.side ? (selected, source) => acts.current.onSide?.(selected, source) : undefined,
+                // A linked machine's thread: not yet (its ask would have to go to that machine).
+                onAskInPlace: isAgent && d.live && !d.farMachine ? (quote, question) => acts.current.askInPlace(id, quote, question) : undefined,
               }
             : undefined
         }

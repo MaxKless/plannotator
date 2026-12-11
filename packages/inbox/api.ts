@@ -1345,6 +1345,9 @@ export const inboxApi = {
    */
   ack: (messageId: string, on: boolean, reaction?: InboxReaction | null) =>
     post<{ message: InboxMessageWire; thread: InboxListRow }>(messageUrl(messageId, `/ack`), on && reaction !== undefined ? { ack: on, reaction } : { ack: on }),
+  /** An in-place question on words of an agent's message: sent to the agent at once, answered by a patch of that message. */
+  askInPlace: (messageId: string, quote: string, question: string) =>
+    post<{ ask: InboxMessageWire; message: InboxMessageWire }>(messageUrl(messageId, `/ask-in-place`), { quote, question }),
   /** The project menu's Mark all as read: Mark read on every thread waiting on the person. */
   markProjectRead: (projectId: string, batchId: string) =>
     post<ProjectBatchAnswer<{ read: string[]; looked?: string[] }>>(projectUrl(projectId, `/read`), { batch_id: batchId }),

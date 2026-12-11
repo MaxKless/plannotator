@@ -267,6 +267,8 @@ import type { InboxScheduledChange, InboxScheduledRun, InboxScheduledThread } fr
 import { personWords } from "./person-words";
 import { checkAgentRenameName, checkAgentRenameSubject } from "./agent-rename-check";
 import { InboxError, inboxDir } from "./schema";
+import { applyInPlacePatch, inPlaceAskBody, IN_PLACE_REFUSAL_TEXT, INBOX_IN_PLACE_PATCHES_MAX, INBOX_IN_PLACE_QUESTION_MAX, INBOX_IN_PLACE_QUOTE_MAX, INBOX_IN_PLACE_TEXT_MAX } from "@plannotator/core/inbox-in-place";
+import type { InboxInPlaceAsk, InboxMessagePatch } from "@plannotator/core/inbox-types";
 import type { InboxLog, InboxLogFactory } from "./store-log/log";
 import { agentNamesHere, agentRenamesHere, agentToolNamed, archiveSeqAfter, cardAfter, firstLineName, firstLineTagKeys, movesAddress, personRenamesHere, pullEventOf, threadNameIndexKey } from "./store-log/history";
 import { jsonlInboxLog } from "./store-log/jsonl-log";
@@ -4188,6 +4190,77 @@ export class InboxStore {
     };
     this.appendMessage(note, at);
     return note;
+  }
+
+  /**
+   * The person's in-place question on a passage of an agent's message (packages/core/inbox-in-place.ts): an Inbox note
+   * to that message's session, sent now (`deliver_now_at`), which the agent answers by patching the message
+   * (`patchMessage`) or, when a patch does not fit, with a plain reply to the note.
+   */
+  askInPlace(messageId: string, input: { quote: unknown; question: unknown }): { ask: InboxMessageWire; message: InboxMessageWire } {
+    const message = this.messages.get(messageId);
+    if (!message) throw new InboxError("message_not_found", `No message ${messageId}.`);
+    if (message.author.kind !== "agent") throw new InboxError("in_place_not_allowed", "Only an agent's message takes an in-place question.");
+    if (this.messages.get(message.thread_id)?.resolved_at) throw new InboxError("thread_resolved", "This thread is archived; unarchive it first.");
+    const quote = typeof input.quote === "string" ? input.quote.trim() : "";
+    const question = typeof input.question === "string" ? input.question.trim() : "";
+    if (!quote || quote.length > INBOX_IN_PLACE_QUOTE_MAX) throw new InboxError("validation_error", `quote: the selected words, 1 to ${INBOX_IN_PLACE_QUOTE_MAX} characters.`, { field: "quote" });
+    if (!question || question.length > INBOX_IN_PLACE_QUESTION_MAX) throw new InboxError("validation_error", `question: 1 to ${INBOX_IN_PLACE_QUESTION_MAX} characters.`, { field: "question" });
+    const ask: InboxInPlaceAsk = { message_id: message.id, quote, question };
+    const id = inboxId("msg");
+    const at = this.stamp();
+    const note: InboxMessage = {
+      id,
+      project_id: message.project_id,
+      thread_id: message.thread_id,
+      reply_to: message.id,
+      author: { kind: "person" },
+      subject: null,
+      body: inPlaceAskBody(ask, id),
+      created_at: at,
+      resolved_at: null,
+      idempotency_key: null,
+      in_place_ask: ask,
+      deliver_now_at: at,
+      deliver_now_by: "person",
+    };
+    this.appendMessage(note, at);
+    return { ask: this.wire(note), message: this.wire(this.messages.get(messageId)!) };
+  }
+
+  /**
+   * An agent patches its own message in place (patch_message): `find` (exactly once in the body) becomes `replace`.
+   * The first patch keeps the body as sent in `original_body`; each patch is recorded, so nothing is lost. With
+   * `ask_id`, the patch answers that in-place question. Only the session that wrote the message may patch it.
+   */
+  patchMessage(messageId: string, input: { ask_id?: unknown; find: unknown; replace: unknown; session: string | null }): { message: InboxMessageWire; patch: InboxMessagePatch } {
+    const message = this.messages.get(messageId);
+    if (!message) throw new InboxError("message_not_found", `No message ${messageId}.`);
+    if (message.author.kind !== "agent") throw new InboxError("in_place_not_allowed", "message_id: only an agent's message can be patched.", { field: "message_id" });
+    if (input.session && message.author.session && input.session !== message.author.session) {
+      throw new InboxError("not_your_message", "message_id: another session wrote that message; only its writer can patch it.", { field: "message_id" });
+    }
+    if (this.messages.get(message.thread_id)?.resolved_at) throw new InboxError("thread_resolved", "This thread is archived.");
+    const find = typeof input.find === "string" ? input.find : "";
+    const replace = typeof input.replace === "string" ? input.replace : "";
+    if (!find) throw new InboxError("validation_error", "find: the exact text of your message to change.", { field: "find" });
+    if (find.length > INBOX_IN_PLACE_TEXT_MAX || replace.length > INBOX_IN_PLACE_TEXT_MAX) throw new InboxError("validation_error", `find / replace: at most ${INBOX_IN_PLACE_TEXT_MAX} characters each.`);
+    if ((message.patches?.length ?? 0) >= INBOX_IN_PLACE_PATCHES_MAX) throw new InboxError("too_many_patches", "This message has been patched too often; reply with send_message instead.");
+    let ask: InboxInPlaceAsk | null = null;
+    const askId = typeof input.ask_id === "string" && input.ask_id.trim() ? input.ask_id.trim() : null;
+    if (askId) {
+      const note = this.messages.get(askId);
+      if (!note?.in_place_ask || note.in_place_ask.message_id !== message.id) throw new InboxError("validation_error", `ask_id: no in-place question ${askId} on message ${message.id}.`, { field: "ask_id" });
+      if (message.patches?.some((p) => p.ask_id === askId)) throw new InboxError("already_answered", `ask_id: ${askId} is already answered by a patch.`, { field: "ask_id" });
+      ask = note.in_place_ask;
+    }
+    const applied = applyInPlacePatch(message.body, find, replace);
+    if ("refusal" in applied) throw new InboxError(applied.refusal, IN_PLACE_REFUSAL_TEXT[applied.refusal]);
+    const at = this.stamp();
+    const patch: InboxMessagePatch = { id: `p${(message.patches?.length ?? 0) + 1}`, ask_id: askId, question: ask?.question ?? null, quote: ask?.quote ?? null, find, replace, at };
+    const next: InboxMessage = { ...message, body: applied.body, original_body: message.original_body ?? message.body, patches: [...(message.patches ?? []), patch] };
+    this.appendMessage(next, at);
+    return { message: this.wire(this.messages.get(messageId)!), patch };
   }
 
   /**

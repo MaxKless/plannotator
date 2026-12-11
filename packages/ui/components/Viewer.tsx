@@ -166,6 +166,12 @@ export interface ViewerProps {
    */
   sideButton?: { icon?: React.ReactNode; label: string };
   /**
+   * Opt-in host capability: one more action in the text selection's comment
+   * box (CommentPopover `extraAction`), handed what was typed and the selected
+   * words; the box then closes and no comment is made. Absent → unchanged.
+   */
+  commentExtraAction?: { label: string; icon?: React.ReactNode; onAction: (words: string, selected: string) => void };
+  /**
    * Whether the package's quick labels are offered on the selection toolbars
    * (default true). `false` hides the Zap picker and the Alt+digit label
    * shortcuts; the 👍 button is unaffected.
@@ -1023,6 +1029,7 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(({
   selectionActionsIcon,
   onSide,
   sideButton,
+  commentExtraAction,
   quickLabels,
   mentionSource,
   globalAttachments = [],
@@ -2722,6 +2729,11 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(({
               draftKey={`plan:${commentDraftScope}:${hookCommentPopover.draftKey}`}
               onSubmit={hookCommentSubmit}
               onClose={hookCommentClose}
+              extraAction={commentExtraAction ? {
+                label: commentExtraAction.label,
+                icon: commentExtraAction.icon,
+                onAction: (words) => commentExtraAction.onAction(words, hookCommentPopover.selectedText ?? hookCommentPopover.contextText),
+              } : undefined}
               mentionSource={mentionSource}
               allowImages={allowImages}
               skillReferences

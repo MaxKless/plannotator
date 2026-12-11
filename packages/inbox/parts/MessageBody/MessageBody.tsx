@@ -3,7 +3,7 @@
  * it, and its pictures. Drawn inside parts/MessageView.tsx, which draws it again only when what it draws from changed.
  * Its pieces are hooks beside it, called in the order its effects always ran.
  */
-import { useCallback, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Viewer } from '@plannotator/ui/components/Viewer';
 import { useRefHoverCards } from '@plannotator/ui/components/RefHoverCard';
@@ -43,10 +43,44 @@ import { useCommentPictures } from '../../commentPictures';
 import { LocalLinkMatchContext } from '@plannotator/ui/components/LocalLinkContext';
 import { threadRefLinkMatch } from '../../threadRefs/text';
 import { QuestionLooksHost, useLooksHost } from './looksHost';
+import { InPlaceLayer } from '../../inPlace/InPlaceLayer';
+import type { InboxMessageWire } from '@plannotator/core/inbox-types';
 
-/** One message's text, with its question cards (exported for its DOM test). */
-export function MessageBody({
-  message,
+const NO_ASKS: readonly InboxMessageWire[] = [];
+
+/** The agent as the in-place layer names it: the name it gave itself, else "The agent". */
+function agentLabel(message: InboxMessageWire): string {
+  if (message.author.kind !== 'agent') return 'The agent';
+  if (message.author.name) return message.author.name;
+  return message.author.host?.startsWith('claude') ? 'Claude' : 'The agent';
+}
+
+/** "Ask in place": a speech bubble with a caret, the answer lands where you asked. */
+function InPlaceIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />
+      <path d="M6 7h4" />
+    </svg>
+  );
+}
+
+/**
+ * One message's text, with its question cards (exported for its DOM test). A message the agent patched in place
+ * draws afresh when its text changes, or when the person reads it as first sent: the comment highlighter moves the
+ * body's text nodes, so React could not update them in place.
+ */
+export function MessageBody(props: MessageBodyProps) {
+  const [asSent, setAsSent] = useState(false);
+  const patched = props.message.patches?.length ?? 0;
+  return <MessageBodyText key={patched === 0 ? 'text' : `${patched}:${asSent}`} {...props} asSent={asSent} onAsSent={setAsSent} />;
+}
+
+function MessageBodyText({
+  message: current,
+  asSent,
+  onAsSent,
+  inPlaceAsks = NO_ASKS,
   projectRoot,
   threadAttachments,
   openInFiles = false,
@@ -81,7 +115,9 @@ export function MessageBody({
   onTryPrototype,
   onlyQuestion,
   openFile, looksHost,
-}: MessageBodyProps) {
+}: MessageBodyProps & { asSent: boolean; onAsSent: (on: boolean) => void }) {
+  // A message the agent patched in place can be read as first sent (inPlace/InPlaceLayer.tsx).
+  const message = useMemo(() => (asSent && current.original_body !== undefined ? { ...current, body: current.original_body } : current), [asSent, current]);
   const threadLooks = useLooksHost(looksHost, openFile, { message, projectRoot, threadAttachments, onOpenInlineImage });
   const { skills, pullDetails, actionsSent, replyParts, ownReply, replyFileList, shown, noteBlocks, noteAtLine, notesRef, restShown, feedbackShown, blocks, restBlocks, feedbackBlocks } = useBodyText({ message, sentActions, sentAnswers, replyFiles, projectRoot, contextNotes });
   const refRepo = useRefRepo(repo);
@@ -222,6 +258,11 @@ export function MessageBody({
         onOpenDiagramFile={refsOn ? (ref) => openFileRefRef.current?.({ from: 'root', path: ref.path, line: ref.start, lineEnd: ref.end }) : undefined}
         onSide={comments?.onSide ? side : undefined}
         sideButton={sideButton}
+        commentExtraAction={comments?.onAskInPlace && !asSent ? {
+          label: 'Ask in place',
+          icon: <InPlaceIcon />,
+          onAction: (words, selected) => { if (words.trim()) void comments.onAskInPlace?.(selected, words); },
+        } : undefined}
         allowImages={pictures}
         onRestoreReport={comments ? restoreReport : undefined}
         mode="selection"
@@ -285,6 +326,9 @@ export function MessageBody({
             </span>
           ))}
         </div>
+      )}
+      {!raw && current.author.kind === 'agent' && (inPlaceAsks.length > 0 || (current.patches?.length ?? 0) > 0) && (
+        <InPlaceLayer bodyRef={bodyRef} message={current} asks={asSent ? NO_ASKS : inPlaceAsks} original={asSent} agent={agentLabel(current)} onToggleOriginal={() => onAsSent(!asSent)} />
       )}
       <InlineReuseLayer bodyRef={bodyRef} />
       {fallback && createPortal(<ImageLightbox src={fallback.src} alt={fallback.alt} onClose={() => setFallback(null)} />, document.body)}
