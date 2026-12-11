@@ -71,6 +71,7 @@ import type { InboxSearchIndex } from "@plannotator/shared/inbox/search";
 import { isInsideFolder, type InboxProjectRoot } from "./inbox-project-root";
 import { registerInboxSnoozeTool, type InboxSnoozeMcpContext } from "./inbox-mcp-snooze";
 import { registerInboxRenameTool, type InboxRenameMcpContext } from "./inbox-mcp-rename";
+import { registerInboxPatchTool } from "./inbox-mcp-patch";
 import { registerInboxHelpTool, type InboxHelpMcpContext } from "./inbox-mcp-help";
 import { farReplyRefusal, farThreadRead, farThreadWords, type InboxFarReadMcpContext } from "./inbox-mcp-far-read";
 import { assistantRelayTarget, relayForPerson, type InboxAssistantMcpContext } from "./inbox-assistant-relay";
@@ -1784,6 +1785,9 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
 
   // Rename / subject update for agents: packages/server/inbox-mcp-rename.ts.
   registerInboxRenameTool(server, context);
+
+  // In-place answers: an agent patches its own message (packages/server/inbox-mcp-patch.ts).
+  registerInboxPatchTool(server, context);
 
   // A thread's PRs (approval "inbox-pr-binding"): packages/server/inbox-mcp-pulls.ts. Always served.
   registerInboxThreadPullsTool(server, context);

@@ -24,7 +24,7 @@ export function permissionAnswerReplies(prompts: readonly InboxMessageWire[]): S
  * copied. The pane reads its thread without them (`withoutUndrawnNotes`), so the head's "N messages", the middle fold's
  * "N hidden" and Copy thread never see one.
  */
-export const isUndrawnNote = (message: Pick<InboxMessageWire, 'coordinator_note'>) => message.coordinator_note?.kind === 'watch';
+export const isUndrawnNote = (message: Pick<InboxMessageWire, 'coordinator_note' | 'in_place_ask'>) => message.coordinator_note?.kind === 'watch' || !!message.in_place_ask;
 
 /** The thread without the notes it never draws: the same object when it has none. */
 export function withoutUndrawnNotes<T extends { messages: readonly InboxMessageWire[] }>(thread: T): T {

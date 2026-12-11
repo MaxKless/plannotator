@@ -290,6 +290,46 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
     }
   },
   {
+    "name": "patch_message",
+    "description": "Patch your own message in place: replace exact text of it (find, once in the message) with new text. Use it to answer the person's in-place question (ask_id) where they asked, or to fix your message. The original stays kept and the person sees the change highlighted.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "message_id": {
+          "type": "string",
+          "description": "Your message to patch."
+        },
+        "ask_id": {
+          "description": "The in-place question this answers (its id, from the question).",
+          "type": "string"
+        },
+        "find": {
+          "type": "string",
+          "description": "Exact text of your message to replace; it must appear once."
+        },
+        "replace": {
+          "type": "string",
+          "description": "The new text (markdown): the old text with the answer worked in, or followed by it."
+        },
+        "agent_session": {
+          "description": "Session id (filled by the connection).",
+          "type": "string"
+        },
+        "agent_host": {
+          "description": "Agent host (filled by the connection).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id",
+        "find",
+        "replace"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "snooze_thread",
     "description": "Only when the person asks: snooze a thread until a time, or end its snooze.",
     "inputSchema": {

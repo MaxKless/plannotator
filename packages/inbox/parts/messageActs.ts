@@ -37,6 +37,8 @@ export interface MessageActs {
   openFileRef: (messageId: string, ref: FileRef) => void;
   /** Go to a message and flash the words quoted from it, where they are found (a sent comment's row, parts/SentFeedback). */
   jumpToQuote: (quote: { of: string; words?: string }) => void;
+  /** An in-place question on words of an agent's message (packages/core/inbox-in-place.ts). */
+  askInPlace: (messageId: string, quote: string, question: string) => Promise<boolean>;
 }
 
 export type MessageActsRef = { readonly current: MessageActs };

@@ -63,6 +63,7 @@
 @import "../../packages/review-editor/pierreTree.css";
 @import "../../packages/review-editor/semantic-colors.css";
 @import "../../packages/inbox/inbox.css";
+@import "../../packages/inbox/inPlace/inPlace.css";
 /* A question's prototypes: the options' tray, its Try prototype tab, and the full window (components/PrototypeWindow.tsx). */
 @import "../../packages/inbox/prototype-window.css";
 /* System: the drawing's own sheet (sys- classes, packages/system), drawn in Reviews' System pane. */

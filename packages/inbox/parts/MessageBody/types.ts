@@ -124,7 +124,11 @@ export interface MessageBodyProps {
     revealed?: string | null;
     /** Ask AI's Side in the selection bar (ask/useInboxAsk.tsx `side`): the selected words go to the thread's chat, with where they came from (ask/sideSource.ts). Absent: no Side. */
     onSide?: (selected: string, source?: string) => void;
+    /** "Ask in place" in the comment box: the question goes to the agent now, to be answered by patching this message. Absent: no such action. */
+    onAskInPlace?: (quote: string, question: string) => Promise<boolean>;
   };
+  /** The in-place questions on this message still waiting for the agent's patch: their words show as asked. */
+  inPlaceAsks?: readonly InboxMessageWire[];
   /**
    * The person's own sent reply (sentReply.ts): the answers it carried, read
    * from the thread's questions. The reply is then drawn in the person's

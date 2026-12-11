@@ -375,10 +375,12 @@ export function isInboxNote(message: {
   scheduled_run?: { run?: number } | null;
   ship_note?: { ship: string } | null;
   coordinator_note?: { kind: string } | null;
+  in_place_ask?: { message_id: string } | null;
 }): boolean {
   return (
     message.author.kind === "person" &&
     ((message.set_aside?.length ?? 0) > 0 ||
+      !!message.in_place_ask ||
       !!message.ship_note ||
       message.coordinator_note?.kind === "tell" ||
       message.coordinator_note?.kind === "watch" ||
@@ -665,6 +667,28 @@ export function inboxCombineLeftLine(left: InboxCombineLeft): string {
 }
 
 /** A message or reply. A thread is its root message's id. */
+/** A person's in-place question on an agent message (`InboxMessage.in_place_ask`). */
+export interface InboxInPlaceAsk {
+  message_id: string;
+  /** The words the person selected, as rendered. */
+  quote: string;
+  question: string;
+}
+
+/** One in-place patch of an agent message (`InboxMessage.patches`). */
+export interface InboxMessagePatch {
+  id: string;
+  /** The in-place question it answers (the note's id), or null for a patch the agent made on its own. */
+  ask_id: string | null;
+  /** The ask's question and quote, copied so the window can show them without the note. */
+  question: string | null;
+  quote: string | null;
+  /** The exact text replaced, and its replacement (markdown). */
+  find: string;
+  replace: string;
+  at: string;
+}
+
 export interface InboxMessage {
   id: string;
   project_id: string;
@@ -1008,6 +1032,19 @@ export interface InboxMessage {
    * "last sent" (inbox-last-sent.ts). Absent on every other message and on older records.
    */
   run_note?: true;
+  /**
+   * On a person's in-place question (packages/core/inbox-in-place.ts): the agent message it asks about, the words
+   * selected there and the question. An Inbox note (never drawn as a message; the asked message shows it), sent at
+   * once and answered by the agent patching that message (`patches`), or by a plain reply when a patch does not fit.
+   */
+  in_place_ask?: InboxInPlaceAsk;
+  /**
+   * On an agent message the agent patched in place (patch_message): each patch, oldest first. `body` is the text
+   * after the last one; `original_body` keeps the text as first sent. Absent on every other message.
+   */
+  patches?: InboxMessagePatch[];
+  /** On a patched agent message: the body as first sent, before any patch. */
+  original_body?: string;
   /**
    * On a thread's root whose subject the agent did not give: the question
    * (`<message id>/<key>`) the subject was derived from, so the thread's

@@ -179,6 +179,12 @@ export const TOOL_GUIDE: Record<InboxMcpToolName, InboxToolGuide> = {
       `- \`moved_to\`: ${INBOX_MOVED_TO_FIELD_DESCRIPTION} It needs your session (\`agent_session\`, filled as on send_message; over HTTP, pass the one you sent with), and that thread must hold a question your session asked there. Any other thread, or no session, is refused with \`validation_error: moved_to: …\` (an archived one with \`thread_resolved\`), and nothing is archived. If that thread's agent writes in it again later, it comes back to the person as any archived thread does.`,
     ],
   },
+  patch_message: {
+    args: ["message_id", "ask_id", "find", "replace"],
+    lines: [
+      "Patch your own message in place: `find` (exact text of the message as you sent it, once in it) becomes `replace` (markdown). Use it to answer an in-place question (the person selected words of your message and asked about them; the question names its `ask_id` and your message) where they asked: the window highlights the change and shows the question and the before and after on hover. Keep the answer short and in the flow of the text. The message's first version is kept. A `:::` block cannot be patched, and a `find` that is missing or appears twice is refused (`find_missing`, `find_ambiguous`). When the answer does not fit in the text, reply with send_message `reply_to` the question's id instead.",
+    ],
+  },
   snooze_thread: {
     args: ["thread_id", "until"],
     lines: [

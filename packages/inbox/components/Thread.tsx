@@ -106,6 +106,9 @@ import { sameThreadFiles, useThreadAttachments } from '../data/queries/files';
 import { MessageView } from '../parts/MessageView';
 import { drawMessageHead, HeadMark } from '../parts/MessageHead';
 import { drawActionItems, drawMessageBody, type MessageBodyData } from '../parts/MessageBodyView';
+import { pendingInPlaceAsks } from '@plannotator/core/inbox-in-place';
+
+const NO_MESSAGES: readonly InboxMessageWire[] = [];
 import { QuestionsOnlySwitch, QuestionsOnlyView, useQuestionsOnly } from '../thread/QuestionsOnly';
 import { threadSpeaker } from '../thread/speaker';
 import { LaunchDeleteConfirm } from '../parts/LaunchDeleteConfirm';
@@ -624,6 +627,8 @@ export function ThreadPane({ inReviews = false, reviewView = null, onInReviews, 
   const barName = reviewView?.name ?? nameChip;
   const heading = reviewView?.title ?? (thread.pull_keys?.length || thread.review_started ? thread.thread_name : null) ?? thread.subject ?? '(no subject)';
   // The agent sessions this thread involves (approval "inbox-tag-agents"): overlapping marks in the head.
+  // In-place questions still waiting on the agent's patch, by the message they ask about (read before the undrawn notes go).
+  const inPlaceAsks = useMemo(() => pendingInPlaceAsks(threadRead.messages), [threadRead.messages]);
   const { participants, swarmAlso } = useSwarmParticipants(thread, useMemo(() => threadParticipants(thread), [thread]));
   const lookRef = useRef<{ threadId: string; seq: number | null } | null>(null);
   if (!lookRef.current || lookRef.current.threadId !== thread.thread_id) lookRef.current = { threadId: thread.thread_id, seq: lookBoundary(thread) };
@@ -1283,6 +1288,16 @@ export function ThreadPane({ inReviews = false, reviewView = null, onInReviews, 
     if (message?.author.kind === 'person') return `${OWN_MESSAGE_COMMENT_ROW} ${whenTime(record.message?.at ?? message.created_at)}`;
     const who = message ? messageAuthorName(message) : 'Agent';
     return `${who}'s message, ${whenTime(record.message?.at ?? message?.created_at ?? '')}`;
+  };
+  const askInPlace = async (messageId: string, quote: string, question: string): Promise<boolean> => {
+    try {
+      await inboxApi.askInPlace(messageId, quote, question);
+      void onChanged();
+      return true;
+    } catch (cause) {
+      footHeld.say(cause, 'The question was not sent.');
+      return false;
+    }
   };
   const saveMessageComment = async (messageId: string, annotation: Annotation): Promise<boolean> => {
     try {
@@ -4393,6 +4408,7 @@ export function ThreadPane({ inReviews = false, reviewView = null, onInReviews, 
       openComment: commentsList?.at ?? null,
       revealedComment,
       side: !!onSide, openFile: file && /shows\s*:/i.test(message.body ?? '') ? file.id : null,
+      inPlaceAsks: isAgent ? (inPlaceAsks.get(message.id) ?? NO_MESSAGES) : NO_MESSAGES,
       farMachine: machine?.name ?? null,
       fileRefs: !!onOpenNamedFile && fileRefsHere,
       acts, ...(only ? { only } : {}),
@@ -4413,7 +4429,7 @@ export function ThreadPane({ inReviews = false, reviewView = null, onInReviews, 
   /** The newest of what a message's handlers call: a message that did not draw again still reaches these (parts/MessageView.tsx). */
   const quoteAtPress = (messageId: string) => void (quoteWordsAtPress.current = { id: messageId, words: selectedWordsIn(bodyRef.current?.querySelector(`[data-message-article="${CSS.escape(messageId)}"] .ib-msg`) ?? null) });
   const tryPrototype = (messageId: string, key: string) => setProto({ messageId, key });
-  const newest: MessageActs = { openFromReply, jumpTo, noteChips, openFromMessage, openOptionSet, pick, markAction, saveMessageComment, deleteMessageComment: removeComment, noteUnanchored, repaintHits, openListAt, onSide, toggleMessage, replyToMessage, quoteAtPress, setHeaderOpen, closeHeaderOnEscape, tryPrototype, takeBackOf, setPageStart, openFileRef, jumpToQuote };
+  const newest: MessageActs = { openFromReply, jumpTo, noteChips, openFromMessage, openOptionSet, pick, markAction, saveMessageComment, deleteMessageComment: removeComment, noteUnanchored, repaintHits, openListAt, onSide, toggleMessage, replyToMessage, quoteAtPress, setHeaderOpen, closeHeaderOnEscape, tryPrototype, takeBackOf, setPageStart, openFileRef, jumpToQuote, askInPlace };
   const acts = useRef(newest);
   acts.current = newest;
   // A diagram's part quoted into the reply box (ask/diagramPartActions.tsx): ↩ with those words, where ↩ shows (MessageHead).
